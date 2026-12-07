@@ -22,6 +22,10 @@ class NotFoundError(SandboxError):
     """Raised when a sandbox or other resource cannot be found (404)."""
 
 
+class PreconditionFailedError(SandboxError):
+    """Raised when a file is not the version a condition named (412)."""
+
+
 class RateLimitError(SandboxError):
     """Raised when the API responds with 429 Too Many Requests."""
 
@@ -44,6 +48,8 @@ def error_for_status(status_code: int, body: object | None, message: str) -> San
         return AuthenticationError(message, status_code=status_code, body=body)
     if status_code == 404:
         return NotFoundError(message, status_code=status_code, body=body)
+    if status_code == 412:
+        return PreconditionFailedError(message, status_code=status_code, body=body)
     if status_code == 429:
         return RateLimitError(message, status_code=status_code, body=body)
     if 500 <= status_code < 600:

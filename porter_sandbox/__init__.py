@@ -8,6 +8,7 @@ from ._client import AsyncPorterSandboxApiClient, PorterSandboxApiClient
 from ._errors import (
     AuthenticationError,
     NotFoundError,
+    PreconditionFailedError,
     RateLimitError,
     SandboxError,
     SandboxTimeoutError,
@@ -118,6 +119,7 @@ __all__ = [
     "Pagination",
     "Porter",
     "PorterSandboxApiClient",
+    "PreconditionFailedError",
     "RateLimitError",
     "ReadinessResponse",
     "Readyz",

@@ -6,14 +6,27 @@ from __future__ import annotations
 import asyncio
 import random
 import time
+from collections.abc import Mapping
 
 DEFAULT_MAX_RETRIES = 3
 INITIAL_BACKOFF_SECONDS = 0.5
 MAX_BACKOFF_SECONDS = 8.0
+WRITE_CONDITION_HEADERS = ("If-Match", "If-None-Match")
 
 
 def should_retry(status_code: int) -> bool:
     return status_code == 429 or 500 <= status_code < 600
+
+
+def is_conditional_write(method: str, headers: Mapping[str, str | None] | None) -> bool:
+    """Whether the request writes only while what it replaces is in the state the caller named.
+
+    Such a request is sent once. An attempt that goes through changes that
+    state, so a second attempt would report a failure for a write that worked.
+    """
+    if method in ("GET", "HEAD") or headers is None:
+        return False
+    return any(headers.get(name) is not None for name in WRITE_CONDITION_HEADERS)
 
 
 def backoff_delay(attempt: int) -> float:

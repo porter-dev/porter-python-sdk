@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from .enums import (
@@ -42,6 +44,7 @@ class CreateResponse(BaseModel):
 
 class Error(BaseModel):
     error: str = Field(description="Error message")
+    code: Literal["memory_limit"] | None = Field(default=None, description="Machine-readable cause, set when a client can act on it")
 
 
 class ExecRequest(BaseModel):
@@ -234,6 +237,7 @@ class VolumeFileEntry(BaseModel):
     type: VolumeFileEntryType = Field(description="Whether the entry is a regular file or a directory")
     size_bytes: int = Field(description="Size of the entry in bytes. Zero for directories.")
     modified_at: str | None = Field(default=None, description="When the entry was last modified. Always set on files; may be absent\non directories when the volume's storage keeps no directory\nmodification time.\n")
+    etag: str | None = Field(default=None, description="Names the content of a regular file. It is the ETag a read of the\nfile and a signed file URL report, without the quotes, and what a\nconditional write takes in If-Match. Omitted on anything else.\n")
     truncated: bool | None = Field(default=None, description="Set on a directory entry whose contents the walk did not fully read:\nthe entry budget ran out before entering it, or the directory alone\nholds more entries than the budget. List the directory directly to\nread more of them. Never set on files.\n")
     entries: list[VolumeFileEntry] | None = Field(default=None, description="Entries directly inside this directory, directories before files and\neach group by name. Omitted on files, and on a directory whose\nentries the walk did not read (which carries truncated instead).\n")
 
