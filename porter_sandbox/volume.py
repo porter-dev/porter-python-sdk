@@ -7,7 +7,7 @@ import builtins
 from collections.abc import AsyncIterator, Iterator
 from datetime import datetime
 
-from porter_sandbox._binary import BinaryBody
+from porter_sandbox._binary import BinaryBody, BinaryContent
 from porter_sandbox._errors import SandboxError
 from porter_sandbox._models import Volume as VolumeRecord
 from porter_sandbox._models import (
@@ -43,6 +43,27 @@ def _join_path(parent: str, name: str) -> str:
 
 def _byte_range_header(offset: int, length: int | None) -> str:
     return f"bytes={offset}-" if length is None else f"bytes={offset}-{offset + length - 1}"
+
+
+def _if_match_header(etag: str | None) -> str | None:
+    """Quote an ETag the way the If-Match header carries it."""
+    return None if etag is None else '"' + etag.strip('"') + '"'
+
+
+def _content_with_etag(content: BinaryContent) -> tuple[bytes, str]:
+    if not content.etag:
+        raise SandboxError("this cluster's sandbox-api is too old to report file ETags")
+    return content.data, content.etag
+
+
+def _written_etag(etag: str, *, sent_condition: bool) -> str:
+    # An API from before conditional writes ignores the condition and sends no ETag.
+    if sent_condition and not etag:
+        raise SandboxError(
+            "this cluster's sandbox-api is too old to apply a write condition, "
+            "and wrote the file without it"
+        )
+    return etag
 
 
 def _move_request(from_path: str, to_path: str) -> VolumeFileMoveRequest:
@@ -91,6 +112,9 @@ class VolumeFile:
         self.type: VolumeFileEntryType = entry.type
         self.size_bytes = entry.size_bytes
         self.modified_at = _parse_timestamp(entry.modified_at)
+        #: Names the content of a file, as `read_file_with_etag`, `write_file`
+        #: and `file_url` report it. Empty on a directory.
+        self.etag = entry.etag or ""
         #: Set on a directory the server's listing walk did not fully read — it
         #: holds more entries than one listing covers. `iterdir` reads these
         #: directly; `listdir` leaves them for the caller to list.
@@ -216,6 +240,15 @@ class Volume(_BaseVolume):
         )
         return content.data
 
+    def read_file_with_etag(self, path: str) -> tuple[bytes, str]:
+        """Read a whole file, and the ETag that names the content read.
+
+        Pass the ETag to `write_file(..., if_match=etag)` to replace the file
+        only while it still holds this content.
+        """
+        content = self._volumes.read_volume_file(id=self.id, path=_normalize_path(path))
+        return _content_with_etag(content)
+
     def read_text(
         self,
         path: str,
@@ -227,20 +260,51 @@ class Volume(_BaseVolume):
         """Read a file as text."""
         return self.read_file(path, offset=offset, length=length).decode(encoding)
 
-    def write_file(self, path: str, content: BinaryBody) -> None:
+    def write_file(
+        self,
+        path: str,
+        content: BinaryBody,
+        *,
+        if_match: str | None = None,
+        if_none_match: bool = False,
+    ) -> str:
         """Write bytes to a file, replacing whatever is there and creating parent directories as needed.
 
         The file appears at `path` only once every byte has been written, so an
         interrupted write leaves the previous content in place.
 
+        Returns the ETag of the content written. `if_match=<etag>` replaces
+        only the file with that ETag, and `if_none_match=True` writes only when
+        nothing is at the path. A write whose condition does not hold raises
+        `PreconditionFailedError` and leaves the file as it was. A write with a
+        condition is sent once and not retried: after a network or server
+        error, read the file's ETag to learn whether it went through.
+
         Pass a seekable file object to stream a large upload instead of holding
         it in memory: `volume.write_file("/big.bin", open(local_path, "rb"))`.
         """
-        self._volumes.write_volume_file(id=self.id, body=content, path=_normalize_path(path))
+        etag = self._volumes.write_volume_file(
+            id=self.id,
+            body=content,
+            path=_normalize_path(path),
+            if_match=_if_match_header(if_match),
+            if_none_match="*" if if_none_match else None,
+        )
+        return _written_etag(etag, sent_condition=if_match is not None or if_none_match)
 
-    def write_text(self, path: str, content: str, *, encoding: str = "utf-8") -> None:
+    def write_text(
+        self,
+        path: str,
+        content: str,
+        *,
+        encoding: str = "utf-8",
+        if_match: str | None = None,
+        if_none_match: bool = False,
+    ) -> str:
         """Write text to a file. See `write_file`."""
-        self.write_file(path, content.encode(encoding))
+        return self.write_file(
+            path, content.encode(encoding), if_match=if_match, if_none_match=if_none_match
+        )
 
     def move_file(self, from_path: str, to_path: str) -> None:
         """Move or rename a file or directory.
@@ -447,6 +511,15 @@ class AsyncVolume(_BaseVolume):
         )
         return content.data
 
+    async def read_file_with_etag(self, path: str) -> tuple[bytes, str]:
+        """Read a whole file, and the ETag that names the content read.
+
+        Pass the ETag to `write_file(..., if_match=etag)` to replace the file
+        only while it still holds this content.
+        """
+        content = await self._volumes.read_volume_file(id=self.id, path=_normalize_path(path))
+        return _content_with_etag(content)
+
     async def read_text(
         self,
         path: str,
@@ -458,20 +531,51 @@ class AsyncVolume(_BaseVolume):
         """Read a file as text."""
         return (await self.read_file(path, offset=offset, length=length)).decode(encoding)
 
-    async def write_file(self, path: str, content: BinaryBody) -> None:
+    async def write_file(
+        self,
+        path: str,
+        content: BinaryBody,
+        *,
+        if_match: str | None = None,
+        if_none_match: bool = False,
+    ) -> str:
         """Write bytes to a file, replacing whatever is there and creating parent directories as needed.
 
         The file appears at `path` only once every byte has been written, so an
         interrupted write leaves the previous content in place.
 
+        Returns the ETag of the content written. `if_match=<etag>` replaces
+        only the file with that ETag, and `if_none_match=True` writes only when
+        nothing is at the path. A write whose condition does not hold raises
+        `PreconditionFailedError` and leaves the file as it was. A write with a
+        condition is sent once and not retried: after a network or server
+        error, read the file's ETag to learn whether it went through.
+
         Pass a seekable file object to stream a large upload instead of holding
         it in memory: `await volume.write_file("/big.bin", open(local_path, "rb"))`.
         """
-        await self._volumes.write_volume_file(id=self.id, body=content, path=_normalize_path(path))
+        etag = await self._volumes.write_volume_file(
+            id=self.id,
+            body=content,
+            path=_normalize_path(path),
+            if_match=_if_match_header(if_match),
+            if_none_match="*" if if_none_match else None,
+        )
+        return _written_etag(etag, sent_condition=if_match is not None or if_none_match)
 
-    async def write_text(self, path: str, content: str, *, encoding: str = "utf-8") -> None:
+    async def write_text(
+        self,
+        path: str,
+        content: str,
+        *,
+        encoding: str = "utf-8",
+        if_match: str | None = None,
+        if_none_match: bool = False,
+    ) -> str:
         """Write text to a file. See `write_file`."""
-        await self.write_file(path, content.encode(encoding))
+        return await self.write_file(
+            path, content.encode(encoding), if_match=if_match, if_none_match=if_none_match
+        )
 
     async def move_file(self, from_path: str, to_path: str) -> None:
         """Move or rename a file or directory.

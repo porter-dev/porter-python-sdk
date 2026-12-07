@@ -109,7 +109,7 @@ class Volumes:
         response = self._client._request(method="GET", path=path_, params=params)
         return _coerce(VolumeFileListResponse, response)
 
-    def read_volume_file(self, id: str, path: str, range: str | None = None, timeout: float | None = None) -> BinaryContent:
+    def read_volume_file(self, id: str, path: str, range: str | None = None, if_none_match: str | None = None, if_match: str | None = None, if_range: str | None = None, timeout: float | None = None) -> BinaryContent:
         """
         Read volume file
 
@@ -121,10 +121,10 @@ class Volumes:
         path_ = f"/v1/volume/{id}/files/content"
         params: dict[str, Any] = {}
         params["path"] = path
-        response: BinaryContent = self._client._request_binary(method="GET", path=path_, params=params, headers={"Range": range}, timeout=timeout)
+        response: BinaryContent = self._client._request_binary(method="GET", path=path_, params=params, headers={"Range": range, "If-None-Match": if_none_match, "If-Match": if_match, "If-Range": if_range}, timeout=timeout)
         return response
 
-    def write_volume_file(self, id: str, body: BinaryBody, path: str, timeout: float | None = None) -> None:
+    def write_volume_file(self, id: str, body: BinaryBody, path: str, if_match: str | None = None, if_none_match: str | None = None, timeout: float | None = None) -> str:
         """
         Write volume file
 
@@ -133,12 +133,17 @@ class Volumes:
         of any size. The write is only visible at the path once the whole body
         has been received, so an upload that fails partway leaves the previous
         content in place rather than a truncated file.
+
+        If-None-Match: * writes only when nothing is at the path, and If-Match
+        replaces only the file with that ETag. The condition is checked when
+        the body has been received, and a write whose condition fails answers
+        412 and leaves the file as it was.
         """
         path_ = f"/v1/volume/{id}/files/content"
         params: dict[str, Any] = {}
         params["path"] = path
-        self._client._request(method="PUT", path=path_, params=params, content=body, content_type="application/octet-stream", timeout=timeout)
-        return None
+        response: str = self._client._request_etag(method="PUT", path=path_, params=params, headers={"If-Match": if_match, "If-None-Match": if_none_match}, content=body, content_type="application/octet-stream", timeout=timeout)
+        return response
 
     def move_volume_file(self, id: str, body: VolumeFileMoveRequest) -> None:
         """
@@ -251,7 +256,7 @@ class AsyncVolumes:
         response = await self._client._request(method="GET", path=path_, params=params)
         return _coerce(VolumeFileListResponse, response)
 
-    async def read_volume_file(self, id: str, path: str, range: str | None = None, timeout: float | None = None) -> BinaryContent:
+    async def read_volume_file(self, id: str, path: str, range: str | None = None, if_none_match: str | None = None, if_match: str | None = None, if_range: str | None = None, timeout: float | None = None) -> BinaryContent:
         """
         Read volume file
 
@@ -263,10 +268,10 @@ class AsyncVolumes:
         path_ = f"/v1/volume/{id}/files/content"
         params: dict[str, Any] = {}
         params["path"] = path
-        response: BinaryContent = await self._client._request_binary(method="GET", path=path_, params=params, headers={"Range": range}, timeout=timeout)
+        response: BinaryContent = await self._client._request_binary(method="GET", path=path_, params=params, headers={"Range": range, "If-None-Match": if_none_match, "If-Match": if_match, "If-Range": if_range}, timeout=timeout)
         return response
 
-    async def write_volume_file(self, id: str, body: BinaryBody, path: str, timeout: float | None = None) -> None:
+    async def write_volume_file(self, id: str, body: BinaryBody, path: str, if_match: str | None = None, if_none_match: str | None = None, timeout: float | None = None) -> str:
         """
         Write volume file
 
@@ -275,12 +280,17 @@ class AsyncVolumes:
         of any size. The write is only visible at the path once the whole body
         has been received, so an upload that fails partway leaves the previous
         content in place rather than a truncated file.
+
+        If-None-Match: * writes only when nothing is at the path, and If-Match
+        replaces only the file with that ETag. The condition is checked when
+        the body has been received, and a write whose condition fails answers
+        412 and leaves the file as it was.
         """
         path_ = f"/v1/volume/{id}/files/content"
         params: dict[str, Any] = {}
         params["path"] = path
-        await self._client._request(method="PUT", path=path_, params=params, content=body, content_type="application/octet-stream", timeout=timeout)
-        return None
+        response: str = await self._client._request_etag(method="PUT", path=path_, params=params, headers={"If-Match": if_match, "If-None-Match": if_none_match}, content=body, content_type="application/octet-stream", timeout=timeout)
+        return response
 
     async def move_volume_file(self, id: str, body: VolumeFileMoveRequest) -> None:
         """

@@ -40,6 +40,9 @@ class BinaryContent:
     # request asked for a range.
     content_range: ContentRange | None
     last_modified: datetime | None
+    # Names the content of the file the bytes are from. Empty from an API too
+    # old to send one.
+    etag: str
 
 
 def _parse_content_range(header: str | None) -> ContentRange | None:
@@ -58,9 +61,16 @@ def _parse_http_date(header: str | None) -> datetime | None:
         return None
 
 
+def _entity_tag(response: httpx.Response) -> str:
+    """The response's ETag without the quotes of the header, the form the API's JSON carries."""
+    etag: str = response.headers.get("etag", "")
+    return etag.strip('"')
+
+
 def _binary_content(response: httpx.Response) -> BinaryContent:
     return BinaryContent(
         data=response.content,
         content_range=_parse_content_range(response.headers.get("content-range")),
         last_modified=_parse_http_date(response.headers.get("last-modified")),
+        etag=_entity_tag(response),
     )

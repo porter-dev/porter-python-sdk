@@ -10,10 +10,15 @@ from typing import Any
 import httpx
 from httpx._client import UseClientDefault
 
-from ._binary import BinaryBody, BinaryContent, _binary_content
+from ._binary import BinaryBody, BinaryContent, _binary_content, _entity_tag
 from ._config import Config
 from ._errors import SandboxError, SandboxTimeoutError, error_for_status
-from ._retries import DEFAULT_MAX_RETRIES, should_retry, sleep_for_attempt_sync
+from ._retries import (
+    DEFAULT_MAX_RETRIES,
+    is_conditional_write,
+    should_retry,
+    sleep_for_attempt_sync,
+)
 
 USER_AGENT = "porter-sandbox-python/0.0.1"
 
@@ -80,8 +85,9 @@ class _BaseClient:
     """Sync HTTP transport shared by all generated sync resource classes.
 
     Owns the httpx.Client, header injection, retry loop, and error mapping.
-    Resource methods call `self._client._request(...)`, or `_request_binary(...)`
-    for the endpoints that answer with bytes rather than JSON.
+    Resource methods call `self._client._request(...)`, `_request_binary(...)`
+    for the endpoints that answer with bytes rather than JSON, or
+    `_request_etag(...)` for the ones that answer with an ETag and no body.
     """
 
     def __init__(
@@ -186,6 +192,34 @@ class _BaseClient:
         )
         return _decode_body(response)
 
+    def _request_etag(
+        self,
+        *,
+        method: str,
+        path: str,
+        params: Mapping[str, Any] | None = None,
+        json: Any = None,
+        content: BinaryBody | None = None,
+        content_type: str | None = None,
+        headers: Mapping[str, str | None] | None = None,
+        timeout: float | None | UseClientDefault = httpx.USE_CLIENT_DEFAULT,
+        retry: bool = True,
+    ) -> str:
+        """Send a request whose answer is an ETag and no body. Empty from an API too old to send one."""
+        response = self._send(
+            method=method,
+            path=path,
+            params=params,
+            json=json,
+            content=content,
+            content_type=content_type,
+            headers=headers,
+            accept="application/json",
+            timeout=timeout,
+            retry=retry,
+        )
+        return _entity_tag(response)
+
     def _request_binary(
         self,
         *,
@@ -223,8 +257,9 @@ class _BaseClient:
         # `timeout=None` disables the timeout, for a call the API works on for
         # the full duration of the request. `retry=False` is for a call that
         # must not be re-sent, because a failed attempt may have run
-        # server-side.
-        max_retries = self._max_retries if retry else 0
+        # server-side. A conditional write is not re-sent either.
+        is_sent_once = not retry or is_conditional_write(method, headers)
+        max_retries = 0 if is_sent_once else self._max_retries
         last_error: Exception | None = None
 
         for attempt in range(max_retries + 1):
