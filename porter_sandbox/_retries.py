@@ -15,7 +15,8 @@ WRITE_CONDITION_HEADERS = ("If-Match", "If-None-Match")
 
 
 def should_retry(status_code: int) -> bool:
-    return status_code == 429 or 500 <= status_code < 600
+    # 501 says the server lacks the operation, which sending it again does not change.
+    return status_code == 429 or (500 <= status_code < 600 and status_code != 501)
 
 
 def is_conditional_write(method: str, headers: Mapping[str, str | None] | None) -> bool:
