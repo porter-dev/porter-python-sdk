@@ -319,6 +319,21 @@ class Volume(_BaseVolume):
             body=_move_request(from_path, to_path),
         )
 
+    def delete_file(self, path: str, *, recursive: bool = False) -> None:
+        """Delete a file or directory.
+
+        A directory is deleted with everything under it, and only with
+        `recursive=True`. A symlink is deleted and what it points to stays.
+        Nothing at the path is not an error. A recursive delete that fails or
+        runs out of time partway leaves the entries it had not reached; call it
+        again to delete the rest.
+        """
+        self._volumes.delete_volume_file(
+            id=self.id,
+            path=_normalize_path(path),
+            recursive=recursive,
+        )
+
     def file_url(
         self,
         path: str,
@@ -588,6 +603,21 @@ class AsyncVolume(_BaseVolume):
         await self._volumes.move_volume_file(
             id=self.id,
             body=_move_request(from_path, to_path),
+        )
+
+    async def delete_file(self, path: str, *, recursive: bool = False) -> None:
+        """Delete a file or directory.
+
+        A directory is deleted with everything under it, and only with
+        `recursive=True`. A symlink is deleted and what it points to stays.
+        Nothing at the path is not an error. A recursive delete that fails or
+        runs out of time partway leaves the entries it had not reached; call it
+        again to delete the rest.
+        """
+        await self._volumes.delete_volume_file(
+            id=self.id,
+            path=_normalize_path(path),
+            recursive=recursive,
         )
 
     async def file_url(

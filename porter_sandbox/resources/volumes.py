@@ -109,6 +109,28 @@ class Volumes:
         response = self._client._request(method="GET", path=path_, params=params)
         return _coerce(VolumeFileListResponse, response)
 
+    def delete_volume_file(self, id: str, path: str, recursive: bool | None = None) -> None:
+        """
+        Delete volume file
+
+        Delete the file or directory at a path inside a volume. A directory is
+        deleted with everything under it, and only when recursive is set. A
+        symlink at the path is deleted, and what it points to stays.
+
+        A path with nothing at it answers 204, so a delete sent again after its
+        response was lost succeeds.
+
+        A recursive delete that fails or runs out of time partway leaves the
+        entries it had not reached. Sending it again deletes the rest.
+        """
+        path_ = f"/v1/volume/{id}/files"
+        params: dict[str, Any] = {}
+        params["path"] = path
+        if recursive is not None:
+            params["recursive"] = recursive
+        self._client._request(method="DELETE", path=path_, params=params)
+        return None
+
     def read_volume_file(self, id: str, path: str, range: str | None = None, if_none_match: str | None = None, if_match: str | None = None, if_range: str | None = None, timeout: float | None = None) -> BinaryContent:
         """
         Read volume file
@@ -255,6 +277,28 @@ class AsyncVolumes:
             params["search"] = search
         response = await self._client._request(method="GET", path=path_, params=params)
         return _coerce(VolumeFileListResponse, response)
+
+    async def delete_volume_file(self, id: str, path: str, recursive: bool | None = None) -> None:
+        """
+        Delete volume file
+
+        Delete the file or directory at a path inside a volume. A directory is
+        deleted with everything under it, and only when recursive is set. A
+        symlink at the path is deleted, and what it points to stays.
+
+        A path with nothing at it answers 204, so a delete sent again after its
+        response was lost succeeds.
+
+        A recursive delete that fails or runs out of time partway leaves the
+        entries it had not reached. Sending it again deletes the rest.
+        """
+        path_ = f"/v1/volume/{id}/files"
+        params: dict[str, Any] = {}
+        params["path"] = path
+        if recursive is not None:
+            params["recursive"] = recursive
+        await self._client._request(method="DELETE", path=path_, params=params)
+        return None
 
     async def read_volume_file(self, id: str, path: str, range: str | None = None, if_none_match: str | None = None, if_match: str | None = None, if_range: str | None = None, timeout: float | None = None) -> BinaryContent:
         """
