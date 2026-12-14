@@ -18,6 +18,7 @@ from .enums import (
     VolumeFileEntryType,
     VolumeFileUrlMethod,
     VolumeFileUrlRequestMethod,
+    VolumeMountAccess,
     VolumeObjectSpecAccess,
     VolumeObjectSpecMode,
     VolumePhase,
@@ -40,6 +41,7 @@ class CreateResponse(BaseModel):
     id: str = Field(description="Sandbox ID")
     name: str = Field(description="Sandbox name (the id when no name was given)")
     volume_mounts: dict[str, str] | None = Field(default=None, description="Volumes the sandbox mounts, keyed by mount path")
+    volume_mount_access: dict[str, VolumeMountAccess] | None = Field(default=None, description="The access each mount in volume_mounts asked for, keyed by mount\npath. A mount of an object volume created with read_only access is\nread-only even where this says read_write.\n")
 
 
 class Error(BaseModel):
@@ -178,7 +180,7 @@ class SandboxSpec(BaseModel):
     args: list[str] | None = Field(default=None, description="Arguments passed to the command")
     env: dict[str, str] | None = Field(default=None, description="Environment variables to set in the sandbox, keyed by name")
     env_groups: list[str] | None = Field(default=None, description="Names of environment groups on the cluster whose variables are\ninjected into the sandbox, resolved to their latest version at create\ntime. On a key conflict a later group wins over an earlier one, and\nan explicit env entry wins over any group value.\n")
-    volume_mounts: dict[str, str] | None = Field(default=None, description="Volumes to mount, keyed by the absolute mount path inside the\nsandbox; values are volume IDs.\n")
+    volume_mounts: dict[str, str | VolumeMount] | None = Field(default=None, description="Volumes to mount, keyed by the absolute mount path inside the\nsandbox. A value is a volume ID, which mounts the volume read-write,\nor a VolumeMount object that also sets the mount's access. An object\nvolume created with read_only access mounts read-only at every path,\nwhatever the mount asks for.\n")
     networking: list[SandboxNetworkingSpec] | None = Field(default=None, description="Network exposure for the sandbox. Omit to expose nothing. Currently\nonly one entry is supported.\n")
     egress: SandboxEgressSpec | None = Field(default=None)
     resources: SandboxResourcesSpec | None = Field(default=None)
@@ -218,6 +220,7 @@ class StatusResponse(BaseModel):
     host: str = Field(description="Public hostname the sandbox is reachable at. Empty when the sandbox\nexposes no port or the cluster has no sandbox ingress configured.\n")
     internal_address: str | None = Field(default=None, description="Cluster-internal host:port the sandbox's exposed port is served on,\nreachable from workloads inside the cluster subject to their own\nnetwork policy. Empty when the sandbox exposes no port.\n")
     volume_mounts: dict[str, str] | None = Field(default=None, description="Volumes the sandbox mounts, keyed by mount path")
+    volume_mount_access: dict[str, VolumeMountAccess] | None = Field(default=None, description="The access each mount in volume_mounts asked for, keyed by mount\npath. A mount of an object volume created with read_only access is\nread-only even where this says read_write.\n")
     exec_target: ExecTarget | None = Field(default=None, description="Where a client addresses an interactive exec into the running sandbox. Absent until the sandbox has a pod.")
 
 
@@ -275,10 +278,18 @@ class VolumeListResponse(BaseModel):
     volumes: list[Volume] = Field(description="All volumes in the cluster")
 
 
+class VolumeMount(BaseModel):
+    """A volume to mount at a path, with the access the sandbox has to it
+there. A request with any other field in this object is rejected.
+"""
+    volume_id: str = Field(description="ID of the volume to mount.")
+    access: VolumeMountAccess | None = Field(default=None, description="How the sandbox can use the volume at this path. Defaults to\nread_write. This can only narrow the volume's own access: an object\nvolume created with read_only access mounts read-only whatever this\nsays.\n")
+
+
 class VolumeObjectSpec(BaseModel):
     bucket: str = Field(description="Bucket the volume exposes. Must be registered on the cluster.\n")
     prefix: str | None = Field(default=None, description="Key prefix the volume is scoped to, without leading or trailing\nslashes. Sandboxes see only objects under the prefix, at paths\nrelative to it. Omit to expose the whole bucket.\n")
-    access: VolumeObjectSpecAccess | None = Field(default=None, description="How sandboxes that attach the volume can use the bucket. read_only\nforbids all writes; write_only_new_files allows only new objects, with no\noverwrites or deletes of existing ones. Defaults to read_write. A\nbucket registered with read_only accepts only read_only volumes.\n")
+    access: VolumeObjectSpecAccess | None = Field(default=None, description="How sandboxes that attach the volume can use the bucket. read_only\nforbids all writes; write_only_new_files allows only new objects, with no\noverwrites or deletes of existing ones. Defaults to read_write. A\nbucket registered with read_only accepts only read_only volumes. This\nholds at every path a sandbox mounts the volume, whatever access the\nmount itself asks for.\n")
     mode: VolumeObjectSpecMode | None = Field(default=None, description="How sandboxes mount the bucket. object mounts it with Mountpoint for\nAmazon S3, which cannot rename or edit files in place. filesystem\nmounts the bucket's S3 Files file system, with full file semantics.\nWrites reach the bucket about a minute after the last change.\nfilesystem needs the bucket's sandbox_filesystem capability and does\nnot support write_only_new_files. Defaults to object.\n")
 
 
@@ -288,4 +299,4 @@ class VolumeSpec(BaseModel):
     object: VolumeObjectSpec | None = Field(default=None)
 
 
-__all__ = ["CountPoint", "CountResponse", "CreateResponse", "Error", "ExecRequest", "ExecResponse", "ExecTarget", "FilterValuesResponse", "HealthResponse", "ListResponse", "LogLine", "LogsResponse", "LookupResult", "MetricSummaryResponse", "Pagination", "ReadinessResponse", "SandboxDomainSpec", "SandboxEgressSpec", "SandboxMetricsPoint", "SandboxMetricsResponse", "SandboxMetricsResult", "SandboxMetricsSeries", "SandboxNetworkingSpec", "SandboxResourcesSpec", "SandboxSpec", "Snapshot", "SnapshotListResponse", "SnapshotSpec", "StatusResponse", "Volume", "VolumeFileEntry", "VolumeFileListResponse", "VolumeFileMoveRequest", "VolumeFileUrl", "VolumeFileUrlRequest", "VolumeListResponse", "VolumeObjectSpec", "VolumeSpec"]
+__all__ = ["CountPoint", "CountResponse", "CreateResponse", "Error", "ExecRequest", "ExecResponse", "ExecTarget", "FilterValuesResponse", "HealthResponse", "ListResponse", "LogLine", "LogsResponse", "LookupResult", "MetricSummaryResponse", "Pagination", "ReadinessResponse", "SandboxDomainSpec", "SandboxEgressSpec", "SandboxMetricsPoint", "SandboxMetricsResponse", "SandboxMetricsResult", "SandboxMetricsSeries", "SandboxNetworkingSpec", "SandboxResourcesSpec", "SandboxSpec", "Snapshot", "SnapshotListResponse", "SnapshotSpec", "StatusResponse", "Volume", "VolumeFileEntry", "VolumeFileListResponse", "VolumeFileMoveRequest", "VolumeFileUrl", "VolumeFileUrlRequest", "VolumeListResponse", "VolumeMount", "VolumeObjectSpec", "VolumeSpec"]

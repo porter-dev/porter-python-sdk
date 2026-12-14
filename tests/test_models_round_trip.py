@@ -32,6 +32,7 @@ from porter_sandbox._models import (
     VolumeFileListResponse,
     VolumeFileMoveRequest,
     VolumeListResponse,
+    VolumeMount,
     VolumeObjectSpec,
     VolumeSpec,
 )
@@ -230,6 +231,13 @@ def test_volume_list_response_round_trip() -> None:
     instance = VolumeListResponse(volumes=[])
     serialized = instance.model_dump(by_alias=True, exclude_none=True)
     round_tripped = VolumeListResponse.model_validate(serialized)
+    assert round_tripped.model_dump(by_alias=True, exclude_none=True) == serialized
+
+
+def test_volume_mount_round_trip() -> None:
+    instance = VolumeMount(volume_id="x")
+    serialized = instance.model_dump(by_alias=True, exclude_none=True)
+    round_tripped = VolumeMount.model_validate(serialized)
     assert round_tripped.model_dump(by_alias=True, exclude_none=True) == serialized
 
 

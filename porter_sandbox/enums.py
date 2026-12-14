@@ -96,6 +96,11 @@ class VolumeFileUrlRequestMethod(str, Enum):
     PUT = "PUT"
 
 
+class VolumeMountAccess(str, Enum):
+    READ_WRITE = "read_write"
+    READ_ONLY = "read_only"
+
+
 class VolumeObjectSpecAccess(str, Enum):
     READ_WRITE = "read_write"
     READ_ONLY = "read_only"
@@ -123,4 +128,4 @@ class VolumeType(str, Enum):
     OBJECT = "object"
 
 
-__all__ = ["FilterValuesResponsePhases", "LogLineLevel", "SandboxDomainSpecVisibility", "SandboxesPhase", "SandboxesSource", "SandboxMetric", "SnapshotMode", "SnapshotStatus", "StatusResponsePhase", "StatusResponseTerminationReason", "VolumeFileEntryType", "VolumeFileUrlMethod", "VolumeFileUrlRequestMethod", "VolumeObjectSpecAccess", "VolumeObjectSpecMode", "VolumePhase", "VolumeSpecType", "VolumeType"]
+__all__ = ["FilterValuesResponsePhases", "LogLineLevel", "SandboxDomainSpecVisibility", "SandboxesPhase", "SandboxesSource", "SandboxMetric", "SnapshotMode", "SnapshotStatus", "StatusResponsePhase", "StatusResponseTerminationReason", "VolumeFileEntryType", "VolumeFileUrlMethod", "VolumeFileUrlRequestMethod", "VolumeMountAccess", "VolumeObjectSpecAccess", "VolumeObjectSpecMode", "VolumePhase", "VolumeSpecType", "VolumeType"]
