@@ -10,6 +10,7 @@ from porter_sandbox._models import (
     SandboxNetworkingSpec,
     SandboxResourcesSpec,
     SandboxSpec,
+    VolumeMount,
 )
 from porter_sandbox.enums import SandboxesPhase
 from porter_sandbox.resources.sandboxes import AsyncSandboxes as AsyncSandboxesResource
@@ -39,7 +40,7 @@ class Sandboxes:
         args: list[str] | None = None,
         env: dict[str, str] | None = None,
         env_groups: list[str] | None = None,
-        volume_mounts: dict[str, str] | None = None,
+        volume_mounts: dict[str, str | VolumeMount] | None = None,
         networking: list[SandboxNetworkingSpec] | None = None,
         egress: SandboxEgressSpec | None = None,
         resources: SandboxResourcesSpec | None = None,
@@ -107,7 +108,7 @@ class AsyncSandboxes:
         args: list[str] | None = None,
         env: dict[str, str] | None = None,
         env_groups: list[str] | None = None,
-        volume_mounts: dict[str, str] | None = None,
+        volume_mounts: dict[str, str | VolumeMount] | None = None,
         networking: list[SandboxNetworkingSpec] | None = None,
         egress: SandboxEgressSpec | None = None,
         resources: SandboxResourcesSpec | None = None,
