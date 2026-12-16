@@ -82,6 +82,7 @@ def _file_url_request(
     if_match: str | None,
     if_none_match: bool | None,
     download_name: str | None,
+    max_size_bytes: int | None,
 ) -> VolumeFileUrlRequest:
     return VolumeFileUrlRequest(
         path=_normalize_path(path),
@@ -90,7 +91,18 @@ def _file_url_request(
         if_match=if_match,
         if_none_match=if_none_match,
         download_name=download_name,
+        max_size_bytes=max_size_bytes,
     )
+
+
+def _size_limited_file_url(file_url: VolumeFileUrl, max_size_bytes: int | None) -> VolumeFileUrl:
+    # An API from before upload size limits ignores the limit and leaves it out of its answer.
+    if max_size_bytes is not None and file_url.max_size_bytes != max_size_bytes:
+        raise SandboxError(
+            "this cluster's sandbox-api is too old to limit an upload's size, "
+            "and signed a URL that accepts any size"
+        )
+    return file_url
 
 
 def _parse_timestamp(value: str | None) -> datetime | None:
@@ -343,6 +355,7 @@ class Volume(_BaseVolume):
         if_match: str | None = None,
         if_none_match: bool | None = None,
         download_name: str | None = None,
+        max_size_bytes: int | None = None,
     ) -> VolumeFileUrl:
         """Sign a URL that allows its method on one file, any number of times, until it expires.
 
@@ -354,16 +367,20 @@ class Volume(_BaseVolume):
           the name a browser saves it under.
         - `method="PUT"` uploads it. `if_none_match=True` only creates the file,
           and `if_match=<etag>` only replaces that version; otherwise the upload
-          answers 412.
+          answers 412. `max_size_bytes` is the largest upload the URL accepts: a
+          larger one answers 413 and leaves the file as it was.
 
         A URL lives 15 minutes unless `expires_in_seconds` says otherwise, at
         most 7 days. The result carries the file's current ETag, an empty string
         when nothing is at the path yet.
         """
-        return self._volumes.create_volume_file_url(
+        file_url = self._volumes.create_volume_file_url(
             id=self.id,
-            body=_file_url_request(path, method, expires_in_seconds, if_match, if_none_match, download_name),
+            body=_file_url_request(
+                path, method, expires_in_seconds, if_match, if_none_match, download_name, max_size_bytes
+            ),
         )
+        return _size_limited_file_url(file_url, max_size_bytes)
 
     def stream(self, path: str, *, chunk_size: int = DEFAULT_CHUNK_BYTES) -> Iterator[bytes]:
         """Read a file in chunks, so a large one never lands in memory whole.
@@ -629,6 +646,7 @@ class AsyncVolume(_BaseVolume):
         if_match: str | None = None,
         if_none_match: bool | None = None,
         download_name: str | None = None,
+        max_size_bytes: int | None = None,
     ) -> VolumeFileUrl:
         """Sign a URL that allows its method on one file, any number of times, until it expires.
 
@@ -640,16 +658,20 @@ class AsyncVolume(_BaseVolume):
           the name a browser saves it under.
         - `method="PUT"` uploads it. `if_none_match=True` only creates the file,
           and `if_match=<etag>` only replaces that version; otherwise the upload
-          answers 412.
+          answers 412. `max_size_bytes` is the largest upload the URL accepts: a
+          larger one answers 413 and leaves the file as it was.
 
         A URL lives 15 minutes unless `expires_in_seconds` says otherwise, at
         most 7 days. The result carries the file's current ETag, an empty string
         when nothing is at the path yet.
         """
-        return await self._volumes.create_volume_file_url(
+        file_url = await self._volumes.create_volume_file_url(
             id=self.id,
-            body=_file_url_request(path, method, expires_in_seconds, if_match, if_none_match, download_name),
+            body=_file_url_request(
+                path, method, expires_in_seconds, if_match, if_none_match, download_name, max_size_bytes
+            ),
         )
+        return _size_limited_file_url(file_url, max_size_bytes)
 
     async def stream(
         self, path: str, *, chunk_size: int = DEFAULT_CHUNK_BYTES

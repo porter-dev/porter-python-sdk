@@ -63,6 +63,9 @@ def _decode_body(response: httpx.Response) -> Any:
 
 def _error_message(body: Any, status_code: int) -> str:
     if isinstance(body, dict):
+        message = body.get("message")
+        if isinstance(message, str):
+            return message
         error = body.get("error")
         if isinstance(error, str):
             return error

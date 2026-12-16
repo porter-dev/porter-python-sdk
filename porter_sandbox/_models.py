@@ -133,7 +133,7 @@ class SandboxDomainSpec(BaseModel):
 
 
 class SandboxEgressSpec(BaseModel):
-    allowed_destinations: list[str] = Field(description="Destinations the sandbox may reach; all other outbound traffic is\ndenied. An entry is a hostname (api.example.com), a wildcard\n(*.example.com) matching any host under that domain but not the\ndomain itself, an IP literal, a CIDR range (203.0.113.0/24), or the\ncluster-internal hostname of a Service on the sandbox's cluster\n(name.namespace.svc.cluster.local), which allows the Service's\nbacking pods as they change. Enforcement is transparent at the\nnetwork layer, so any protocol and client works without proxy\nconfiguration. An empty list denies all egress; omit egress entirely\nto leave the sandbox's internet access unrestricted.\n")
+    allowed_destinations: list[str] = Field(description="Destinations the sandbox may reach; all other outbound traffic is\ndenied. An entry is a hostname (api.example.com), a wildcard\n(*.example.com) matching any host under that domain but not the\ndomain itself, an IP literal, a CIDR range (203.0.113.0/24), or the\ncluster-internal hostname of a Service on the sandbox's cluster\n(name.namespace.svc.cluster.local), which allows the Service's\nbacking pods as they change. Enforcement is transparent at the\nnetwork layer, so any protocol and client works without proxy\nconfiguration. A hostname allows the addresses it resolves to. On\nmost clusters, TLS on port 443 must also send the hostname as its\nSNI. HTTP on port 80 must send it as its Host header. AKS clusters\n(Azure CNI powered by Cilium) check neither, so allowing\napi.example.com also allows any other host on the same IP. On AKS,\na wildcard matches at most four labels below its domain.\nAn empty list denies all egress; omit egress entirely to leave the\nsandbox's internet access unrestricted.\n")
 
 
 class SandboxMetricsPoint(BaseModel):
@@ -263,6 +263,7 @@ class VolumeFileUrl(BaseModel):
     method: VolumeFileUrlMethod = Field(description="The HTTP method the URL allows. A GET URL also allows HEAD.")
     expires_at: str = Field(description="When the URL stops working")
     etag: str = Field(description="The file's ETag when the URL was signed, or an empty string when no file was at the path")
+    max_size_bytes: int | None = Field(default=None, description="The largest upload the URL accepts, in bytes. Absent when the URL accepts any size.")
 
 
 class VolumeFileUrlRequest(BaseModel):
@@ -271,6 +272,7 @@ class VolumeFileUrlRequest(BaseModel):
     expires_in_seconds: int | None = Field(default=None, description="How long the URL lives, at most 604800 (7 days)")
     if_match: str | None = Field(default=None, description="On a PUT URL, allow the write only over the file at this ETag")
     if_none_match: bool | None = Field(default=None, description="On a PUT URL, allow the write only when no file is at the path")
+    max_size_bytes: int | None = Field(default=None, description="On a PUT URL, the largest upload the URL accepts, in bytes. A larger upload fails with 413 and leaves the file as it was. Without it the URL accepts any size.")
     download_name: str | None = Field(default=None, description="On a GET URL, the file name browsers save the download under")
 
 
