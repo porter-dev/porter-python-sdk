@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import builtins
+import re
 from collections.abc import AsyncIterator, Iterator
 from datetime import datetime
 
@@ -105,12 +106,21 @@ def _size_limited_file_url(file_url: VolumeFileUrl, max_size_bytes: int | None) 
     return file_url
 
 
+# Fractional seconds just before the UTC offset (or the end of the string).
+_FRACTION = re.compile(r"\.(\d+)(?=[+-]\d{2}:\d{2}$|$)")
+
+
 def _parse_timestamp(value: str | None) -> datetime | None:
     if not value:
         return None
     # The API sends RFC 3339, where fromisoformat only learned to read the 'Z'
     # suffix in Python 3.11.
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    normalized = value.replace("Z", "+00:00")
+    # RFC 3339 allows any number of fractional-second digits (Go's RFC3339Nano
+    # sends up to 9 and drops trailing zeros), but fromisoformat before Python
+    # 3.11 reads exactly 3 or 6. Pad or cut to microseconds, as 3.11+ does.
+    normalized = _FRACTION.sub(lambda m: "." + (m.group(1) + "000000")[:6], normalized)
+    return datetime.fromisoformat(normalized)
 
 
 class VolumeFile:
