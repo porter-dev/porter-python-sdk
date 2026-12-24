@@ -168,6 +168,7 @@ field keeps the cluster's default sandbox size for that resource. The
 sandbox can use up to the given amount.
 """
     cpu: str | None = Field(default=None, description="CPU cores, e.g. \"2\", \"500m\".")
+    cpu_request: str | None = Field(default=None, description="CPU cores to reserve for the sandbox, e.g. \"250m\". Must be above zero\nand at most the sandbox's CPU limit, which is the `cpu` field if set,\nor the cluster's default if not. Omit to reserve the same share of the\nlimit as the cluster's default size. A sandbox with a CPU request can\ntake longer to start. Not available on Porter Cloud clusters.\n")
     memory: str | None = Field(default=None, description="Memory, e.g. \"2Gi\", \"512Mi\".")
 
 
